@@ -310,6 +310,19 @@ class Tools
             }
         }
 
+        // OpenID 2.0 的 op_endpoint 必須是預期主機且已被簽章
+        if (isset($data['openid_op_endpoint'])) {
+            if (!is_string($data['openid_op_endpoint']) || !self::is_openid_host($data['openid_op_endpoint'], $expected_host) || !in_array('op_endpoint', $signed, true)) {
+                return false;
+            }
+        }
+
+        // 固定 check_authentication 只能送往預期的 OP 主機，不信任 discovery 結果指向其他主機
+        if (!property_exists($openid, 'allowed_server_host')) {
+            return false;
+        }
+        $openid->allowed_server_host = $expected_host;
+
         // 交由 OP 驗證簽章（validate() 會以 claimed_id 進行 discovery，前面已確認主機正確）
         if (!$openid->validate()) {
             return false;

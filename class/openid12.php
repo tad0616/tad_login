@@ -36,6 +36,8 @@ class LightOpenID
     protected $sreg = false;
     protected $setup_url = null;
     protected $headers = [];
+    // 限定 check_authentication 只能送往此主機（由 Tools::verify_openid() 設定）
+    public $allowed_server_host = null;
     protected $proxy = null;
     protected $user_agent = 'LightOpenID';
     protected $xrds_override_pattern = null;
@@ -943,6 +945,10 @@ class LightOpenID
         }
 
         $server = $this->discover($this->claimed_id);
+        // discovery 取得的 OP 端點必須是指定主機，避免攻擊者以假 OP 回應 is_valid
+        if (!$this->isAllowedServer($server)) {
+            return false;
+        }
 
         foreach (explode(',', $this->data['openid_signed']) as $item) {
             # Checking whether magic_quotes_gpc is turned on, because
@@ -959,7 +965,29 @@ class LightOpenID
 
         $response = $this->request($server, 'POST', $params);
 
-        return preg_match('/is_valid\s*:\s*true/i', $response);
+        return is_string($response) && 1 === preg_match('/^is_valid[ \t]*:[ \t]*true[ \t]*\r?$/m', $response);
+    }
+
+    /**
+     * 檢查 OP 端點是否為允許的主機（未設定 allowed_server_host 時一律拒絕）
+     */
+    protected function isAllowedServer($server)
+    {
+        if (!is_string($this->allowed_server_host) || '' === $this->allowed_server_host || !is_string($server) || '' === $server) {
+            return false;
+        }
+        if (preg_match('/[\x00-\x20\x7f\\\\]/', $server)) {
+            return false;
+        }
+        $parts = parse_url($server);
+        if (false === $parts || !isset($parts['scheme'], $parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
+            return false;
+        }
+        if (!in_array(strtolower($parts['scheme']), ['http', 'https'], true)) {
+            return false;
+        }
+
+        return strtolower($parts['host']) === strtolower($this->allowed_server_host);
     }
 
     protected function getAxAttributes()
