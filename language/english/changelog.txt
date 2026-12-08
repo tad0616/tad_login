@@ -1,3 +1,13 @@
+Tad Login 6.4 (Released 2026-12-08)
+================================================
+1. Strengthened county OpenID login verification to authenticate strictly against official OPs
+2. Fixed SQL query parameterization and CSRF protection across frontend/backend forms, requiring POST and security tokens for deletions and password changes
+3. Added OAuth state verification to Taipei SSO login to prevent login CSRF
+4. Fixed PHP 8.3-8.5, Smarty 4/5, jQuery 4.0, and Bootstrap 5 compatibility issues
+5. Improved accessibility semantics for forms, data tables, and login buttons
+6. Restricted app_api.php to POST requests, unified JSON responses, and fixed XOOPS 2.7 compatibility
+7. Added an index on hashed_date for the binding password table and removed the hardcoded utf8 charset for better performance and compatibility
+
 Tad Login 6.3 (Released 2026-11-13)
 ================================================
 1. Fixed a security issue where county OpenID logins could be forged

@@ -37,40 +37,35 @@ $bio = "";
 
 if ($auth_method === "kh_oidc") {
     //高雄市例外處理
-    $name = $myts->addSlashes($claims['name']); //視有無申請真實完整姓名，沒有的話為<姓+老師/學生>
-    $email = $claims['email']; //每個人不一定有mail，沒有為空白字串
+    $name  = $myts->addSlashes((string) ($claims['name'] ?? '')); //視有無申請真實完整姓名，沒有的話為<姓+老師/學生>
+    $email = (string) ($claims['email'] ?? ''); //每個人不一定有mail，沒有為空白字串
     if ($email) {
         list($uname, $domain) = explode('@', $email);
     } else {
         $uname = $name;
     }
-    $uname = $uname . '_' . $oidc_arr['tail']; //視有無申請真實帳號，沒有的話為hash值(即sub使用pairwaise)
-    $SchoolCode = $myts->addSlashes($claims['kh_profile']['schoolid']); //教育部6位學校代碼
-    $JobName = (isset($claims['gender'])) ? 'student' : 'teacher';
-    $from = $oidc_arr['from'];
-    // $bio_arr['eduinfo'] = $eduinfo;
-    // $bio_arr['claims'] = $claims;
-    // $bio_arr['userinfo'] = $userinfo;
-    $bio = json_encode($claims, 256);
-} else if ($userinfo['email']) {
-    $uname = $userinfo['sub'] . '_' . $oidc_arr['tail'];
-    $name = $myts->addSlashes($userinfo['name']);
-    $email = $userinfo['email'];
-    $SchoolCode = $myts->addSlashes($eduinfo['schoolid']);
+    $uname      = $uname . '_' . $oidc_arr['tail']; //視有無申請真實帳號，沒有的話為hash值(即sub使用pairwaise)
+    $SchoolCode = $myts->addSlashes((string) ($claims['kh_profile']['schoolid'] ?? '')); //教育部6位學校代碼
+    $JobName    = (isset($claims['gender'])) ? 'student' : 'teacher';
+    $from       = $oidc_arr['from'];
+    $bio        = json_encode($claims, 256);
+} else if (!empty($userinfo['email'])) {
+    $uname        = ($userinfo['sub'] ?? '') . '_' . $oidc_arr['tail'];
+    $name         = $myts->addSlashes((string) ($userinfo['name'] ?? ''));
+    $email        = (string) $userinfo['email'];
+    $SchoolCode   = $myts->addSlashes((string) ($eduinfo['schoolid'] ?? ''));
     $eduinfo_json = json_encode($eduinfo, 256);
-    $JobName = false !== mb_strpos($eduinfo_json, '教師') ? 'teacher' : 'student';
-    // $JobName      = "teacher";
-    $bio = $eduinfo_json;
-    $from = $oidc_arr['from'];
+    $JobName      = false !== mb_strpos($eduinfo_json, '教師') ? 'teacher' : 'student';
+    $bio          = $eduinfo_json;
+    $from         = $oidc_arr['from'];
 } else {
-    $uname = $claims['preferred_username'] . '_edu';
-    $name = $myts->addSlashes($userinfo['name']);
-    $email = $claims['email'];
-    $SchoolCode = $myts->addSlashes($eduinfo['schoolid']);
+    $uname        = ($claims['preferred_username'] ?? '') . '_edu';
+    $name         = $myts->addSlashes((string) ($userinfo['name'] ?? ($claims['name'] ?? '')));
+    $email        = (string) ($claims['email'] ?? '');
+    $SchoolCode   = $myts->addSlashes((string) ($eduinfo['schoolid'] ?? ''));
     $eduinfo_json = json_encode($eduinfo, 256);
-    $JobName = strpos($eduinfo_json, '教師') !== false ? "teacher" : "student";
-    // $JobName = 'teacher';
-    $bio = $eduinfo_json;
+    $JobName      = strpos($eduinfo_json, '教師') !== false ? "teacher" : "student";
+    $bio          = $eduinfo_json;
 }
 
 Tools::login_xoops($uname, $name, $email, $SchoolCode, $JobName, $url, $from, $sig, $occ, $bio);

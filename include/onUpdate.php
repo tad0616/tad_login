@@ -23,6 +23,9 @@ function xoops_module_update_tad_login()
     if (Update::chk_chk4()) {
         Update::go_update4();
     }
+    if (!Update::chk_chk5()) {
+        Update::go_update5();
+    }
 
     return true;
 }

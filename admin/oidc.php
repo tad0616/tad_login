@@ -14,6 +14,10 @@ switch ($op) {
 
     //替換資料
     case 'save_tad_login_edu_config':
+        if ('POST' !== Request::getMethod() || !$GLOBALS['xoopsSecurity']->check()) {
+            redirect_header($_SERVER['PHP_SELF'], 3, implode('<br>', $GLOBALS['xoopsSecurity']->getErrors()));
+            exit;
+        }
         save_tad_login_edu_config();
         header("location: {$_SERVER['PHP_SELF']}");
         exit;
@@ -39,8 +43,9 @@ function edu_login_config_form($config_id = '')
     $FormValidator = new FormValidator('#myForm', true);
     $FormValidator->render();
 
-    $oidc_setup = json_decode($xoopsModuleConfig['oidc_setup'], true);
+    $oidc_setup = json_decode((string) ($xoopsModuleConfig['oidc_setup'] ?? ''), true) ?: [];
     $xoopsTpl->assign('oidc_setup', $oidc_setup);
+    $xoopsTpl->assign('token_form', $GLOBALS['xoopsSecurity']->getTokenHTML());
     $all_oidc = $all_oidc2 = [];
     foreach (Tools::$all_oidc as $oidc_unit => $oarr) {
         $oidc_unit_const = constant('_' . strtoupper($oarr['tail'])) . _TADLOGIN_OIDC;
@@ -64,13 +69,11 @@ function save_tad_login_edu_config()
 {
     global $xoopsDB;
 
-    $myts = \MyTextSanitizer::getInstance();
-    $oidc = json_encode($_POST['oidc'], 256);
-    $oidc = $myts->addSlashes($oidc);
+    $oidc_arr = Request::getArray('oidc', [], 'POST');
+    $oidc     = json_encode($oidc_arr, JSON_UNESCAPED_UNICODE);
 
     $sql = 'UPDATE `' . $xoopsDB->prefix('config') . "`
-    SET `conf_value`='{$oidc}'
-    WHERE `conf_name`='oidc_setup' AND `conf_title`='_TADLOGIN_OIDC_SETUP'";
-    $xoopsDB->query($sql) or Utility::web_error($sql, __FILE__, __LINE__);
-
+    SET `conf_value` = ?
+    WHERE `conf_name` = 'oidc_setup' AND `conf_title` = '_TADLOGIN_OIDC_SETUP'";
+    Utility::query($sql, 's', [$oidc]) or Utility::web_error($sql, __FILE__, __LINE__);
 }

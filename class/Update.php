@@ -2,6 +2,8 @@
 
 namespace XoopsModules\Tad_login;
 
+defined('XOOPS_ROOT_PATH') || exit('Restricted access');
+
 /*
 Update Class Definition
 
@@ -180,6 +182,29 @@ class Update
             $sql = 'update ' . $xoopsDB->prefix('tad_login_random_pass') . " set `random_pass` = " . $xoopsDB->quote($encryptedPass) . ", `hashed_date`='' where `uname`=" . $xoopsDB->quote($uname);
             $xoopsDB->queryF($sql) or die($xoopsDB->error());
         }
+        return true;
+    }
+
+    //檢查有無 hashed_date 索引
+    public static function chk_chk5()
+    {
+        global $xoopsDB;
+        $sql    = 'SHOW INDEX FROM `' . $xoopsDB->prefix('tad_login_random_pass') . "` WHERE Key_name = 'idx_hashed_date'";
+        $result = $xoopsDB->query($sql);
+        if (empty($result)) {
+            return false;
+        }
+
+        return (bool) $xoopsDB->fetchRow($result);
+    }
+
+    //新增 hashed_date 索引
+    public static function go_update5()
+    {
+        global $xoopsDB;
+        $sql = 'ALTER TABLE `' . $xoopsDB->prefix('tad_login_random_pass') . '` ADD INDEX `idx_hashed_date` (`hashed_date`)';
+        $xoopsDB->queryF($sql) or redirect_header(XOOPS_URL, 3, $xoopsDB->error());
+
         return true;
     }
 

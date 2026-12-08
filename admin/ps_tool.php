@@ -14,6 +14,10 @@ $keyword = Request::getString('keyword');
 
 switch ($op) {
     case 'change_all_pass':
+        if ('POST' !== Request::getMethod() || !$GLOBALS['xoopsSecurity']->check()) {
+            redirect_header($_SERVER['PHP_SELF'], 3, implode('<br>', $GLOBALS['xoopsSecurity']->getErrors()));
+            exit;
+        }
         change_all_pass($passwd);
         header('location: ps_tool.php');
         exit;
@@ -33,38 +37,45 @@ require_once __DIR__ . '/footer.php';
 function passwd_list($keyword = '')
 {
     global $xoopsTpl, $xoopsDB, $xoopsModule;
-    $xoopsTpl->assign('mid', $xoopsModule->mid());
+    $mid = $xoopsModule->mid();
+    $xoopsTpl->assign('mid', $mid);
+    $xoopsTpl->assign('bind_desc5', sprintf(_MA_TADLOGIN_BIND_DESC5, $mid));
 
-    $keyword = $xoopsDB->escape($keyword);
-    $and_keyword = empty($keyword) ? '' : "AND b.`name` LIKE '%$keyword%' OR b.`uname` LIKE '%$keyword%' OR b.`email` LIKE '%$keyword%'";
+    $escaped_keyword = $xoopsDB->escape($keyword);
+    $and_keyword     = '' === $keyword ? '' : "AND (b.`name` LIKE '%{$escaped_keyword}%' OR b.`uname` LIKE '%{$escaped_keyword}%' OR b.`email` LIKE '%{$escaped_keyword}%')";
 
-    $sql = "SELECT count(*) FROM `" . $xoopsDB->prefix('tad_login_random_pass') . "`  AS a
-    JOIN `" . $xoopsDB->prefix('users') . "` AS b ON a.uname=b.uname WHERE a.hashed_date='0000-00-00 00:00:00' $and_keyword GROUP BY a.hashed_date";
+    $sql    = "SELECT COUNT(*) FROM `" . $xoopsDB->prefix('tad_login_random_pass') . "` AS a
+    JOIN `" . $xoopsDB->prefix('users') . "` AS b ON a.uname = b.uname WHERE a.hashed_date = '0000-00-00 00:00:00' $and_keyword";
     $result = $xoopsDB->query($sql) or Utility::web_error($sql, __FILE__, __LINE__);
-    list($count) = $xoopsDB->fetchRow($result);
+    $row    = $xoopsDB->fetchRow($result);
+    $count  = is_array($row) ? (int) $row[0] : 0;
     $xoopsTpl->assign('count', $count);
+    $xoopsTpl->assign('bind_all_id_label', sprintf(_MA_TADLOGIN_BIND_ALL_ID, $count));
 
     $sql = "SELECT a.*, b.* FROM `" . $xoopsDB->prefix('tad_login_random_pass') . "` AS a
-    JOIN `" . $xoopsDB->prefix('users') . "` AS b ON a.uname=b.uname WHERE 1 $and_keyword";
+    JOIN `" . $xoopsDB->prefix('users') . "` AS b ON a.uname = b.uname WHERE 1 $and_keyword";
 
     $PageBar = Utility::getPageBar($sql, 50, 10);
-    $sql = $PageBar['sql'];
-    $bar = $PageBar['bar'];
-    $total = $PageBar['total'];
+    $sql     = $PageBar['sql'];
+    $bar     = $PageBar['bar'];
+    $total   = $PageBar['total'];
 
     $xoopsTpl->assign('bar', $bar);
-    $xoopsTpl->assign('total ', $total);
+    $xoopsTpl->assign('total', $total);
 
     $result = $xoopsDB->query($sql) or Utility::web_error($sql, __FILE__, __LINE__);
-    $data = [];
+    $data   = [];
     while (false !== ($all = $xoopsDB->fetchArray($result))) {
-        $data[] = $all;
-
+        $last_login             = (int) ($all['last_login'] ?? 0);
+        $all['last_login_text'] = $last_login > 0 ? date('Y-m-d H:i:s', $last_login) : '';
+        $data[]                 = $all;
     }
     $xoopsTpl->assign('data', $data);
     $xoopsTpl->assign('keyword', $keyword);
+    $xoopsTpl->assign('token_form', $GLOBALS['xoopsSecurity']->getTokenHTML());
+    $xoopsTpl->assign('ajax_token', $GLOBALS['xoopsSecurity']->createToken());
 
-    $BootstrapEditable = new Bootstrap3Editable();
+    $BootstrapEditable     = new Bootstrap3Editable();
     $BootstrapEditableCode = $BootstrapEditable->render('.editable', XOOPS_URL . '/modules/tad_login/admin/ajax.php');
     $xoopsTpl->assign('BootstrapEditableCode', $BootstrapEditableCode);
 
@@ -72,7 +83,6 @@ function passwd_list($keyword = '')
     $FormValidator->render();
 
     return $data;
-
 }
 
 function change_all_pass($passwd)

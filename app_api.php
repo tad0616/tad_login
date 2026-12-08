@@ -1,34 +1,41 @@
 <?php
 use Xmf\Request;
-use XoopsModules\Tadtools\Utility;
 require_once __DIR__ . '/header.php';
 
+header('Content-Type: application/json; charset=utf-8');
+
+if ('POST' !== Request::getMethod()) {
+    http_response_code(405);
+    header('Allow: POST');
+    die(json_encode(['error' => 'Method Not Allowed'], JSON_UNESCAPED_UNICODE));
+}
+
 /*-----------執行動作判斷區----------*/
-$op = Request::getString('op');
-$uname = Request::getString('uname');
-$pass = Request::getString('pass');
+$op    = Request::getString('op', '', 'POST');
+$uname = Request::getString('uname', '', 'POST');
+$pass  = Request::getString('pass', '', 'POST');
 
-header("Content-Type: application/json; charset=utf-8");
 switch ($op) {
-
     case 'login':
-        die(json_encode(login($uname, $pass), 256));
+        die(json_encode(login($uname, $pass), JSON_UNESCAPED_UNICODE));
+    default:
+        http_response_code(400);
+        die(json_encode(['error' => 'Invalid action'], JSON_UNESCAPED_UNICODE));
 }
 
 function login($uname = '', $pass = '')
 {
     global $xoopsConfig;
+    $uname = trim((string) $uname);
+    $pass  = trim((string) $pass);
+
+    if ('' === $uname || '' === $pass) {
+        return ['error' => _MD_TNOPENID_INCORRECTLOGIN];
+    }
+
     $memberHandler = xoops_getHandler('member');
 
     if ($memberHandler->getUserCount(new \Criteria('uname', $uname)) > 0) {
-        //若已有此帳號！
-        $uname = trim($uname);
-        $pass = trim($pass);
-
-        if ('' == $uname || '' == $pass) {
-            return $msg['error'] = _MD_TNOPENID_INCORRECTLOGIN;
-        }
-
         xoops_loadLanguage('auth');
 
         require_once $GLOBALS['xoops']->path('class/auth/authfactory.php');
@@ -39,9 +46,8 @@ function login($uname = '', $pass = '')
 
         //若登入成功
         if (false !== $user) {
-
             if (0 == $user->getVar('level')) {
-                return $msg['error'] = _MD_TNOPENID_NOACTTPADM;
+                return ['error' => _MD_TNOPENID_NOACTTPADM];
             }
 
             //若網站關閉
@@ -54,7 +60,7 @@ function login($uname = '', $pass = '')
                     }
                 }
                 if (!$allowed) {
-                    return $msg['error'] = _MD_TNOPENID_NOPERM;
+                    return ['error' => _MD_TNOPENID_NOPERM];
                 }
             }
 
@@ -63,20 +69,21 @@ function login($uname = '', $pass = '')
 
             $memberHandler->insertUser($user, true);
 
-            $login_user['uname'] = $user->uname();
-            $login_user['name'] = $user->name();
-            $login_user['groups'] = $user->getGroups();
-            $login_user['uid'] = $user->uid();
-            $login_user['email'] = $user->email();
-            $login_user['schoolcode'] = $user->user_intrest();
-            $login_user['role'] = $user->icq();
+            $login_user = [
+                'uname'      => $user->uname(),
+                'name'       => $user->name(),
+                'groups'     => $user->getGroups(),
+                'uid'        => $user->uid(),
+                'email'      => $user->email(),
+                'schoolcode' => $user->getVar('user_intrest'),
+                'role'       => $user->getVar('user_icq'),
+            ];
 
-            return $msg['user'] = $login_user;
-
+            return ['user' => $login_user];
         } else {
-            return $msg['error'] = $xoopsAuth->getHtmlErrors();
+            return ['error' => $xoopsAuth->getHtmlErrors()];
         }
     } else {
-        return $msg['error'] = _MD_TNOPENID_NO_USER;
+        return ['error' => _MD_TNOPENID_NO_USER];
     }
 }

@@ -1,7 +1,7 @@
 <?php
 use Xmf\Request;
 use XoopsModules\Tadtools\FormValidator;
-use XoopsModules\Tadtools\SweetAlert;
+use XoopsModules\Tadtools\SweetAlert2;
 use XoopsModules\Tadtools\Utility;
 use XoopsModules\Tad_login\Tools;
 /*-----------引入檔案區--------------*/
@@ -22,12 +22,20 @@ switch ($op) {
 
     //新增資料
     case 'insert_tad_login_config':
+        if ('POST' !== Request::getMethod() || !$GLOBALS['xoopsSecurity']->check()) {
+            redirect_header($_SERVER['PHP_SELF'], 3, implode('<br>', $GLOBALS['xoopsSecurity']->getErrors()));
+            exit;
+        }
         $config_id = insert_tad_login_config();
         header("location: {$_SERVER['PHP_SELF']}");
         exit;
 
     //更新資料
     case 'update_tad_login_config':
+        if ('POST' !== Request::getMethod() || !$GLOBALS['xoopsSecurity']->check()) {
+            redirect_header($_SERVER['PHP_SELF'], 3, implode('<br>', $GLOBALS['xoopsSecurity']->getErrors()));
+            exit;
+        }
         update_tad_login_config($config_id);
         header("location: {$_SERVER['PHP_SELF']}");
         exit;
@@ -38,6 +46,10 @@ switch ($op) {
         break;
     //刪除資料
     case 'delete_tad_login_config':
+        if ('POST' !== Request::getMethod() || !$GLOBALS['xoopsSecurity']->check()) {
+            redirect_header($_SERVER['PHP_SELF'], 3, implode('<br>', $GLOBALS['xoopsSecurity']->getErrors()));
+            exit;
+        }
         delete_tad_login_config($config_id);
         header("location: {$_SERVER['PHP_SELF']}");
         exit;
@@ -100,10 +112,11 @@ function tad_login_config_form($config_id = '')
 
     $xoopsTpl->assign('action', $_SERVER['PHP_SELF']);
     $xoopsTpl->assign('next_op', $op);
+    $xoopsTpl->assign('token_form', $GLOBALS['xoopsSecurity']->getTokenHTML());
 
     //群組
     $SelectGroup_name = new \XoopsFormSelectGroup('', 'group_id', true, $group_id, 6);
-    $SelectGroup_name->setExtra("class='form-control'");
+    $SelectGroup_name->setExtra("id='group_id' class='form-select'");
     $group_menu = $SelectGroup_name->render();
     $xoopsTpl->assign('group_menu', $group_menu);
 }
@@ -111,21 +124,19 @@ function tad_login_config_form($config_id = '')
 //新增資料到tad_login_config中
 function insert_tad_login_config()
 {
-    global $xoopsDB, $xoopsUser;
+    global $xoopsDB;
 
-    $myts = \MyTextSanitizer::getInstance();
-    $_POST['item'] = $myts->addSlashes($_POST['item']);
-
-    if ('email' === $_POST['type']) {
-        $item = (string) $_POST['item_email'];
-        $kind = (string) $_POST['kind_schoolcode'];
+    $type     = Request::getString('type', '', 'POST');
+    $group_id = Request::getInt('group_id', 0, 'POST');
+    $kind     = Request::getString('kind_schoolcode', '', 'POST');
+    if ('email' === $type) {
+        $item = Request::getString('item_email', '', 'POST');
     } else {
-        $item = (string) $_POST['item_schoolcode'];
-        $kind = (string) $_POST['kind_schoolcode'];
+        $item = Request::getString('item_schoolcode', '', 'POST');
     }
 
-    $sql = 'INSERT INTO `' . $xoopsDB->prefix('tad_login_config') . "` (`item`, `kind`, `group_id`) VALUES ('{$item}' , '{$kind}', '{$_POST['group_id']}')";
-    $xoopsDB->query($sql) or Utility::web_error($sql, __FILE__, __LINE__);
+    $sql = 'INSERT INTO `' . $xoopsDB->prefix('tad_login_config') . '` (`item`, `kind`, `group_id`) VALUES (?, ?, ?)';
+    Utility::query($sql, 'ssi', [$item, $kind, $group_id]) or Utility::web_error($sql, __FILE__, __LINE__);
 
     //取得最後新增資料的流水編號
     $config_id = $xoopsDB->getInsertId();
@@ -136,17 +147,16 @@ function insert_tad_login_config()
 //更新tad_login_config某一筆資料
 function update_tad_login_config($config_id = '')
 {
-    global $xoopsDB, $xoopsUser;
+    global $xoopsDB;
 
-    $myts = \MyTextSanitizer::getInstance();
-    $_POST['item'] = $myts->addSlashes($_POST['item']);
-
-    if ('email' === $_POST['type']) {
-        $item = (string) $_POST['item_email'];
-        $kind = (string) $_POST['kind_schoolcode'];
+    $type      = Request::getString('type', '', 'POST');
+    $group_id  = Request::getInt('group_id', 0, 'POST');
+    $kind      = Request::getString('kind_schoolcode', '', 'POST');
+    $config_id = (int) $config_id;
+    if ('email' === $type) {
+        $item = Request::getString('item_email', '', 'POST');
     } else {
-        $item = (string) $_POST['item_schoolcode'];
-        $kind = (string) $_POST['kind_schoolcode'];
+        $item = Request::getString('item_schoolcode', '', 'POST');
     }
 
     $sql = 'UPDATE `' . $xoopsDB->prefix('tad_login_config') . '` SET
@@ -155,7 +165,7 @@ function update_tad_login_config($config_id = '')
     `group_id` = ?
     WHERE `config_id` = ?';
 
-    Utility::query($sql, 'ssii', [$item, $kind, $_POST['group_id'], $config_id]) or Utility::web_error($sql, __FILE__, __LINE__);
+    Utility::query($sql, 'ssii', [$item, $kind, $group_id, $config_id]) or Utility::web_error($sql, __FILE__, __LINE__);
 
     return $config_id;
 }
@@ -189,7 +199,8 @@ function list_tad_login_config()
             $$k = $v;
         }
 
-        $all_content[$i]['config_id'] = $config_id;
+        $all_content[$i]['config_id'] = (int) $config_id;
+        $all_content[$i]['kind']      = '';
         if ('teacher' === $kind) {
             $all_content[$i]['kind'] = _MA_TADLOGIN_TEACHER;
         } elseif ('email' === $kind) {
@@ -197,20 +208,30 @@ function list_tad_login_config()
         } elseif ('student' === $kind) {
             $all_content[$i]['kind'] = _MA_TADLOGIN_STUDENT;
         }
-        $all_content[$i]['item'] = $item;
-        $all_content[$i]['group_id'] = $group_id;
-        $all_content[$i]['group_name'] = $groups[$group_id];
+        $all_content[$i]['item']       = $item;
+        $all_content[$i]['group_id']   = $group_id;
+        $all_content[$i]['group_name'] = $groups[$group_id] ?? '';
         $i++;
     }
 
     if (empty($all_content)) {
         header('location: main.php?op=tad_login_config_form');
+        exit;
     }
 
     $xoopsTpl->assign('action', $_SERVER['PHP_SELF']);
     $xoopsTpl->assign('all_content', $all_content);
-    $SweetAlert = new SweetAlert();
-    $SweetAlert->render("delete_tad_login_config_func", "main.php?op=delete_tad_login_config&config_id=", 'config_id');
+    $SweetAlert = new SweetAlert2();
+    $SweetAlert->setVar('method', 'post');
+    $SweetAlert->render(
+        'delete_tad_login_config_func',
+        'main.php',
+        [
+            'op'                  => 'delete_tad_login_config',
+            'XOOPS_TOKEN_REQUEST' => $GLOBALS['xoopsSecurity']->createToken(),
+            'config_id',
+        ]
+    );
 }
 
 //以流水號取得某筆tad_login_config資料
@@ -250,6 +271,9 @@ function show_one_tad_login_config($config_id = '')
     $result = Utility::query($sql, 'i', [$config_id]) or Utility::web_error($sql, __FILE__, __LINE__);
 
     $all = $xoopsDB->fetchArray($result);
+    if (!is_array($all)) {
+        return;
+    }
 
     //以下會產生這些變數： $config_id , $item , $group_id
     foreach ($all as $k => $v) {

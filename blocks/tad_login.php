@@ -24,7 +24,9 @@ function tad_login($options = '')
         $oidc_array = array_keys(Tools::$all_oidc);
         $oidc_array2 = array_keys(Tools::$all_oidc2);
 
-        foreach ($TadLoginModuleConfig['auth_method'] as $openid) {
+        $auth_method = [];
+        $methods     = is_array($TadLoginModuleConfig['auth_method'] ?? null) ? $TadLoginModuleConfig['auth_method'] : [];
+        foreach ($methods as $openid) {
             if ('google' === $openid) {
                 $url = Tools::google_login('return');
             } elseif ('line' === $openid) {
@@ -72,24 +74,24 @@ function tad_login_edit($options = '')
     $main = "
     <ol class='my-form'>
         <li class='my-row'>
-            <lable class='my-label'>" . _MB_TADLOGIN_LOGIN_BUTTON . "</lable>
+            <label class='my-label'>" . _MB_TADLOGIN_LOGIN_BUTTON . "</label>
             <div class='my-content'>
-                <input type='radio' name='options[0]' value='1' $opt0_1>" . _YES . "
-                <input type='radio' name='options[0]' value='0' $opt0_0>" . _NO . "
+                <label class='me-2'><input type='radio' name='options[0]' value='1' $opt0_1> " . _YES . "</label>
+                <label><input type='radio' name='options[0]' value='0' $opt0_0> " . _NO . "</label>
             </div>
         </li>
         <li class='my-row'>
-            <lable class='my-label'>" . _MB_TADLOGIN_LOGIN_TEXT . "</lable>
+            <label class='my-label'>" . _MB_TADLOGIN_LOGIN_TEXT . "</label>
             <div class='my-content'>
-                <input type='radio' name='options[1]' value='1' $opt1_1>" . _YES . "
-                <input type='radio' name='options[1]' value='0' $opt1_0>" . _NO . "
+                <label class='me-2'><input type='radio' name='options[1]' value='1' $opt1_1> " . _YES . "</label>
+                <label><input type='radio' name='options[1]' value='0' $opt1_0> " . _NO . "</label>
             </div>
         </li>
         <li class='my-row'>
-            <lable class='my-label'>" . _MB_TADLOGIN_LOGIN_BIG . "</lable>
+            <label class='my-label'>" . _MB_TADLOGIN_LOGIN_BIG . "</label>
             <div class='my-content'>
-                <input type='radio' name='options[2]' value='1' $opt2_1>" . _YES . "
-                <input type='radio' name='options[2]' value='0' $opt2_0>" . _NO . '
+                <label class='me-2'><input type='radio' name='options[2]' value='1' $opt2_1> " . _YES . "</label>
+                <label><input type='radio' name='options[2]' value='0' $opt2_0> " . _NO . '</label>
             </div>
         </li>
     </ol>';

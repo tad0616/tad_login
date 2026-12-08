@@ -2,6 +2,8 @@
 
 namespace XoopsModules\Tad_login;
 
+defined('XOOPS_ROOT_PATH') || exit('Restricted access');
+
 use XoopsModules\Tadtools\Utility;
 
 class Tools
@@ -376,6 +378,9 @@ class Tools
     {
         global $xoopsUser, $xoopsDB;
         if (!$uname) {
+            if (!$xoopsUser) {
+                return;
+            }
             $uname = $xoopsUser->uname();
         }
         if ($uname) {
@@ -501,17 +506,6 @@ class Tools
             exit;
         }
 
-        if (isset($_POST)) {
-            foreach ($_POST as $k => $v) {
-                ${$k} = $v;
-            }
-        }
-        // if (isset($_GET['op'])) {
-        //     $op = trim($_GET['op']);
-        //     if (isset($_GET['uid'])) {
-        //         $uid = (int) ($_GET['uid']);
-        //     }
-        // }
         $client = new \Google_Client();
         $client->setApplicationName('Google UserInfo PHP Starter Application');
         $oauth2 = new \Google_Oauth2Service($client);
@@ -520,7 +514,7 @@ class Tools
             // die("system testing...1");
             $client->authenticate($_GET['code']);
             $_SESSION['token'] = $client->getAccessToken();
-            $redirect          = 'https://' . $_SERVER['HTTP_HOST'] . $_SERVER['PHP_SELF'];
+            $redirect          = XOOPS_URL . '/modules/tad_login/index.php?op=google';
             header('Location: ' . filter_var($redirect, FILTER_SANITIZE_URL));
             return;
         }
@@ -577,6 +571,10 @@ class Tools
     public static function login_xoops($uname = '', $name = '', $email = '', $SchoolCode = '', $JobName = '', $url = '', $from = '', $sig = '', $occ = '', $bio = '', $aim = '', $yim = '', $msnm = '', $user_avatar = 'avatars/blank.gif')
     {
         global $xoopsModuleConfig, $xoopsConfig, $xoopsDB;
+
+        if (!isset($xoopsModuleConfig) || !is_array($xoopsModuleConfig) || !array_key_exists('bind_openid', $xoopsModuleConfig)) {
+            $xoopsModuleConfig = Utility::getXoopsModuleConfig('tad_login');
+        }
 
         $memberHandler = xoops_getHandler('member');
 
@@ -974,38 +972,32 @@ class Tools
             exit;
         }
 
+        $uid    = (int) $uid;
         $sql    = 'SELECT `item`, `kind`, `group_id` FROM `' . $xoopsDB->prefix('tad_login_config') . '`';
         $result = $xoopsDB->query($sql) or Utility::web_error($sql, __FILE__, __LINE__);
 
+        $insert_sql = 'INSERT INTO `' . $xoopsDB->prefix('groups_users_link') . '` (`groupid`, `uid`) VALUES (?, ?)';
         while (list($item, $kind, $group_id) = $xoopsDB->fetchRow($result)) {
+            $group_id = (int) $group_id;
             if (!in_array($group_id, $userGroups)) {
-                //echo "<h1>{$group_id}-{$item}-{$SchoolCode}-{$email}</h1>";
+                $matched = false;
                 if (!empty($SchoolCode) and false !== mb_strpos($item, $SchoolCode) and $JobName == $kind) {
-                    $sql = 'INSERT INTO `' . $xoopsDB->prefix('groups_users_link') . "` (`groupid`, `uid`) VALUES ($group_id, $uid)";
-                    $xoopsDB->queryF($sql) or Utility::web_error($sql, __FILE__, __LINE__);
-
-                }
-
-                if (empty($item) and $JobName == $kind) {
-                    $sql = 'INSERT INTO `' . $xoopsDB->prefix('groups_users_link') . "` (`groupid`, `uid`) VALUES ($group_id, $uid)";
-                    $xoopsDB->queryF($sql) or Utility::web_error($sql, __FILE__, __LINE__);
-
-                }
-
-                if (!empty($email) and false !== mb_strpos($item, '*')) {
-                    $item     = trim($item);
-                    $new_item = str_replace('*', '', $item);
-                    // die($new_item);
-                    if (false !== mb_strpos($email, $new_item)) {
-                        $sql = 'INSERT INTO `' . $xoopsDB->prefix('groups_users_link') . "` (`groupid`, `uid`) VALUES ($group_id, $uid)";
-                        $xoopsDB->queryF($sql) or Utility::web_error($sql, __FILE__, __LINE__);
-
+                    $matched = true;
+                } elseif (empty($item) and $JobName == $kind) {
+                    $matched = true;
+                } elseif (!empty($email) and false !== mb_strpos($item, '*')) {
+                    $trimmed_item = trim($item);
+                    $new_item     = str_replace('*', '', $trimmed_item);
+                    if ('' !== $new_item && false !== mb_strpos($email, $new_item)) {
+                        $matched = true;
                     }
+                } elseif (!empty($email) and false !== mb_strpos($item, $email)) {
+                    $matched = true;
                 }
 
-                if (!empty($email) and false !== mb_strpos($item, $email)) {
-                    $sql = 'INSERT INTO `' . $xoopsDB->prefix('groups_users_link') . "` (`groupid`, `uid`) VALUES ($group_id, $uid)";
-                    $xoopsDB->queryF($sql) or Utility::web_error($sql, __FILE__, __LINE__);
+                if ($matched) {
+                    Utility::query($insert_sql, 'ii', [$group_id, $uid]) or Utility::web_error($insert_sql, __FILE__, __LINE__);
+                    $userGroups[] = $group_id;
                 }
             }
         }

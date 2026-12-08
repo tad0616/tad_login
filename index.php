@@ -36,6 +36,19 @@ if (!empty($link_to)) {
 
 switch ($op) {
     case 'change_pass':
+        if (!$xoopsUser) {
+            redirect_header(XOOPS_URL . '/modules/tad_login/index.php', 3, _NOPERM);
+            exit;
+        }
+        if ('POST' !== Request::getMethod() || !$GLOBALS['xoopsSecurity']->check()) {
+            redirect_header($_SERVER['PHP_SELF'], 3, implode('<br>', $GLOBALS['xoopsSecurity']->getErrors()));
+            exit;
+        }
+        $newpass = Request::getString('newpass', '', 'POST');
+        if ('' === trim($newpass)) {
+            redirect_header($_SERVER['PHP_SELF'], 3, _MD_TADLOGIN_EDIT_PASSEOWD);
+            exit;
+        }
         Tools::change_pass($newpass);
         break;
 
@@ -178,6 +191,7 @@ function tainan_login()
 
     require_once __DIR__ . '/class/openid12.php';
 
+    $main = '';
     try {
         # Change 'localhost' to your domain name.
         $openid = new LightOpenID(XOOPS_URL);
@@ -234,6 +248,7 @@ function tainan_login()
                 $SchoolCode = $myts->addSlashes($user_profile['tw/school/id']);
                 $JobName    = false !== mb_strpos($user_profile['contact/email'], '@cloud.tn.edu.tw') ? 'student' : 'teacher';
 
+                $url = $from = $sig = $occ = $bio = $aim = $yim = $msnm = '';
                 if ($JobName == 'student') {
                     if ($user_profile['du.tw/school/classStr']) {
                         $classStr    = mb_substr($user_profile['du.tw/school/classStr'], 2, -2);
@@ -278,6 +293,7 @@ function tp_login()
 
     require_once __DIR__ . '/class/openid12.php';
 
+    $main = '';
     try {
         # Change 'localhost' to your domain name.
         $openid = new LightOpenID(XOOPS_URL);
@@ -332,6 +348,7 @@ function kl_login()
 
     require_once __DIR__ . '/class/openid_kl.php';
 
+    $main = '';
     try {
         # Change 'localhost' to your domain name.
         $openid = new LightOpenID(XOOPS_URL);
@@ -392,6 +409,7 @@ function ilc_login()
 
     require_once __DIR__ . '/class/openid.php';
 
+    $main = '';
     try {
         # Change 'localhost' to your domain name.
         $openid = new LightOpenID(XOOPS_URL);
@@ -452,6 +470,7 @@ function hc_login()
 
     require_once __DIR__ . '/class/openid.php';
 
+    $main = '';
     try {
         # Change 'localhost' to your domain name.
         $openid = new LightOpenID(XOOPS_URL);
@@ -514,6 +533,7 @@ function hlc_login($county = '', $openid_identity = '')
     }
     require_once __DIR__ . '/class/openid.php';
 
+    $main = '';
     try {
         # Change 'localhost' to your domain name.
         $openid = new LightOpenID(XOOPS_URL);
@@ -662,6 +682,7 @@ function ty_login()
 
     require_once __DIR__ . '/class/openid_ty.php';
 
+    $main = '';
     try {
         # Change 'localhost' to your domain name.
         $openid = new LightOpenID(XOOPS_URL);
@@ -715,6 +736,7 @@ function tc_login($county = '', $openid_identity = '')
 
     require_once __DIR__ . '/class/openid_tc.php';
 
+    $main = '';
     try {
         # Change 'localhost' to your domain name.
         $openid = new LightOpenID(XOOPS_URL);
@@ -839,6 +861,7 @@ function kh_login()
     }
     require_once __DIR__ . '/class/openid_kh.php';
 
+    $main = '';
     try {
         # Change 'localhost' to your domain name.
         $openid = new LightOpenID(XOOPS_URL);
@@ -983,6 +1006,7 @@ function km_login()
 
     require_once __DIR__ . '/class/openid_kl.php';
 
+    $main = '';
     try {
         # Change 'localhost' to your domain name.
         $openid = new LightOpenID(XOOPS_URL);
@@ -1044,6 +1068,7 @@ function mt_login()
 
     require_once __DIR__ . '/class/openid_kl.php';
 
+    $main = '';
     try {
         # Change 'localhost' to your domain name.
         $openid = new LightOpenID(XOOPS_URL);
@@ -1128,12 +1153,26 @@ function list_login()
             // } elseif ('ty' === $_SESSION['auth_method']) {
             //     ty_login();
         } elseif (isset($_SESSION['auth_method'])) {
-            call_user_func("{$_SESSION['auth_method']}_login");
+            $login_handlers = [
+                'tn'  => 'tainan_login',
+                'hc'  => 'hc_login',
+                'kl'  => 'kl_login',
+                'ilc' => 'ilc_login',
+                'kh'  => 'kh_login',
+                'km'  => 'km_login',
+                'mt'  => 'mt_login',
+            ];
+            $session_auth = $_SESSION['auth_method'];
+            if (isset($login_handlers[$session_auth])) {
+                call_user_func($login_handlers[$session_auth]);
+            }
         }
     }
 
-    $i = 0;
-    foreach ($xoopsModuleConfig['auth_method'] as $openid) {
+    $auth_method = [];
+    $methods     = is_array($xoopsModuleConfig['auth_method'] ?? null) ? $xoopsModuleConfig['auth_method'] : [];
+    $i           = 0;
+    foreach ($methods as $openid) {
         if ('google' === $openid) {
             $url = Tools::google_login('return');
         } elseif ('line' === $openid) {
@@ -1147,7 +1186,7 @@ function list_login()
         if (in_array($openid, $oidc_array)) {
             $auth_method[$i]['text'] = constant('_' . mb_strtoupper(Tools::$all_oidc[$openid]['tail'])) . ' OIDC ' . _MD_TADLOGIN_LOGIN;
         } elseif (in_array($openid, array_keys(Tools::$all_oidc2))) {
-            $auth_method[$i]['text'] = constant('_' . mb_strtoupper(Tools::$all_oidc[$openid]['tail'])) . _MD_TADLOGIN_LOGIN;
+            $auth_method[$i]['text'] = constant('_' . mb_strtoupper(Tools::$all_oidc2[$openid]['tail'])) . _MD_TADLOGIN_LOGIN;
         } else {
             $auth_method[$i]['text'] = constant('_' . mb_strtoupper($openid)) . ' OpenID ' . _MD_TADLOGIN_LOGIN;
         }
@@ -1167,17 +1206,19 @@ function tp_ldap_login()
         $xoopsModuleConfig = $config_handler->getConfigsByCat(0, $xoopsModule->mid());
     }
 
-    $oidc_setup = json_decode($xoopsModuleConfig['oidc_setup'], true);
+    $oidc_setup = json_decode((string) ($xoopsModuleConfig['oidc_setup'] ?? ''), true) ?: [];
 
     if (empty($oidc_setup['tp_ldap']['clientid'])) {
         redirect_header(XOOPS_URL, 3, "系統無法取得臺北市單一簽入 client id 值");
         exit;
     }
+    $_SESSION['tad_login_tp_state'] = bin2hex(random_bytes(16));
     $authorize_url = 'https://ldap.tp.edu.tw/oauth/authorize?' . http_build_query([
         'client_id'     => $oidc_setup['tp_ldap']['clientid'],
         'redirect_uri'  => XOOPS_URL . '/modules/tad_login/tp_callback.php',
         'response_type' => 'code',
         'scope'         => 'user profile',
+        'state'         => $_SESSION['tad_login_tp_state'],
     ], '', '&', PHP_QUERY_RFC3986);
     header('location:' . $authorize_url);
     exit;
@@ -1189,12 +1230,17 @@ function change_pass_form()
 
     $uname = $xoopsUser->uname();
 
-    $sql    = 'SELECT `hashed_date` FROM `' . $xoopsDB->prefix('tad_login_random_pass') . '` WHERE `uname` =' . $uname;
-    $result = $xoopsDB->query($sql) or die($xoopsDB->error());
+    $sql    = 'SELECT `hashed_date` FROM `' . $xoopsDB->prefix('tad_login_random_pass') . '` WHERE `uname` = ?';
+    $result = Utility::query($sql, 's', [$uname]) or Utility::web_error($sql, __FILE__, __LINE__);
 
-    list($hashed_date) = $xoopsDB->fetchRow($result);
+    $row         = $xoopsDB->fetchRow($result);
+    $hashed_date = is_array($row) ? $row[0] : '';
     $xoopsTpl->assign('hashed_date', $hashed_date);
     $xoopsTpl->assign('uname', $uname);
+    $xoopsTpl->assign('set_password_placeholder', sprintf(_MD_TADLOGIN_SET_PASSWORD, $uname));
+    $xoopsTpl->assign('edit_password_desc4', sprintf(_MD_TADLOGIN_EDIT_PASSEOWD_DESC4, $uname));
+    $xoopsTpl->assign('edit_password_desc8', sprintf(_MD_TADLOGIN_EDIT_PASSEOWD_DESC8, $uname));
+    $xoopsTpl->assign('token_form', $GLOBALS['xoopsSecurity']->getTokenHTML());
 
     $FormValidator = new FormValidator('#myForm', true);
     $FormValidator->render();
