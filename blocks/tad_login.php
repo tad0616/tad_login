@@ -42,7 +42,7 @@ function tad_login($options = '')
             if (in_array($openid, $oidc_array)) {
                 $auth_method[$i]['text'] = constant('_' . mb_strtoupper(Tools::$all_oidc[$openid]['tail'])) . ' OIDC ' . _MB_TADLOGIN_LOGIN;
             } elseif (in_array($openid, $oidc_array2)) {
-                $auth_method[$i]['text'] = constant('_' . mb_strtoupper(Tools::$all_oidc[$openid]['tail'])) . _MB_TADLOGIN_LOGIN;
+                $auth_method[$i]['text'] = constant('_' . mb_strtoupper(Tools::$all_oidc2[$openid]['tail'])) . _MB_TADLOGIN_LOGIN;
             } else {
                 $auth_method[$i]['text'] = constant('_' . mb_strtoupper($openid)) . ' OpenID ' . _MB_TADLOGIN_LOGIN;
             }
