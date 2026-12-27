@@ -392,6 +392,13 @@ class Tools
             $sql = 'UPDATE `' . $xoopsDB->prefix('tad_login_random_pass') . '` SET `random_pass` = ' . $xoopsDB->quote($pass) . ', `hashed_date`=NOW() WHERE `uname`=' . $xoopsDB->quote($uname);
             $xoopsDB->queryF($sql) or Utility::web_error($sql, __FILE__, __LINE__);
 
+            // XOOPS 2.7 會在密碼變更後登出該帳號；變更自己的密碼時更新指紋，讓目前的瀏覽器維持登入
+            xoops_load('XoopsUserUtility');
+            if (is_object($xoopsUser) && $xoopsUser->getVar('uname', 'n') === $uname && method_exists('XoopsUserUtility', 'refreshSessionFingerprint')) {
+                $xoopsUser->assignVar('pass', md5($newpass));
+                \XoopsUserUtility::refreshSessionFingerprint($xoopsUser);
+            }
+
             if ($redirect_header) {
                 redirect_header($_SERVER['PHP_SELF'], 3, _MD_TADLOGIN_CHANGE_COMPLETED);
             }
@@ -638,9 +645,6 @@ class Tools
                 // Utility::dd($_SESSION);
                 $memberHandler->insertUser($user, true);
 
-                // Regenrate a new session id and destroy old session
-                $GLOBALS['sess_handler']->regenerate_id(true);
-
                 //若有要轉頁
                 if (!empty($xoopsModuleConfig['redirect_url'])) {
                     $redirect_url = $xoopsModuleConfig['redirect_url'];
@@ -656,7 +660,13 @@ class Tools
                     unset($_SESSION['login_from']);
                 }
 
-                $_SESSION                    = [];
+                // 已啟用兩步驟驗證的帳號會在這裡轉到核心的驗證碼頁
+                $session_stamp = self::get_session_stamp($user, $redirect_url);
+
+                // Regenrate a new session id and destroy old session
+                $GLOBALS['sess_handler']->regenerate_id(true);
+
+                $_SESSION                    = $session_stamp;
                 $_SESSION['xoopsUserId']     = $user->getVar('uid');
                 $_SESSION['xoopsUserGroups'] = $user->getGroups();
                 $user_theme                  = $user->getVar('theme');
@@ -734,6 +744,62 @@ class Tools
         }
     }
 
+    /**
+     * 取得 XOOPS 2.7 核心用來確認登入狀態的 session 資料，缺少時下一頁就會被核心登出；2.5 沒有這些檢查，回傳空陣列。
+     * 帳號已啟用兩步驟驗證時，比照核心 include/loginsession.php 轉到驗證碼頁並結束程式，由核心完成登入。
+     *
+     * @param \XoopsUser $user         已通過第三方登入的使用者
+     * @param string     $redirect_url 登入後要前往的網址
+     */
+    private static function get_session_stamp($user, $redirect_url): array
+    {
+        $stamp = [];
+
+        // 密碼指紋：核心每一頁都會比對，不符即登出
+        xoops_load('XoopsUserUtility');
+        if (method_exists('XoopsUserUtility', 'sessionFingerprint')) {
+            $stamp['xoopsUserPfp'] = \XoopsUserUtility::sessionFingerprint($user);
+        }
+
+        if (!is_file(XOOPS_ROOT_PATH . '/kernel/user2fa.php') || !is_file(XOOPS_ROOT_PATH . '/include/loginsession.php')) {
+            return $stamp;
+        }
+
+        require_once XOOPS_ROOT_PATH . '/include/loginsession.php';
+        require_once XOOPS_ROOT_PATH . '/include/twofactor.php';
+        xoops_loadLanguage('user');
+        xoops_2fa_loadLanguage('user2fa');
+
+        $handler = xoops_getHandler('user2fa');
+        $row     = null;
+        $failed  = false;
+        try {
+            $row   = $handler->getRow((int) $user->getVar('uid'));
+            $state = $handler->stateOfRow($row);
+        } catch (\Throwable $e) {
+            // 查不到狀態時視為需要驗證，不可直接放行
+            $failed = true;
+            $state  = \XoopsUser2faHandler::STATE_UNAVAILABLE;
+        }
+        $generation = is_array($row) ? (string) $row['generation'] : '';
+
+        if (\XoopsUser2faHandler::mustChallenge(\XoopsUser2faHandler::policy($GLOBALS['xoopsConfig']), $state)) {
+            // 核心會先解碼一次網址，所以這裡要先編碼
+            xoops_login_begin_challenge($user, $state, $generation, false, rawurlencode($redirect_url), is_array($row) ? (string) $row['method'] : null);
+        }
+
+        if ($failed) {
+            redirect_header(XOOPS_URL . '/user.php', 3, _US_2FA_UNAVAILABLE, false);
+            exit;
+        }
+
+        // 全站停用兩步驟驗證時，核心仍會比對世代
+        $stamp['xoops2faGeneration'] = $generation;
+        $stamp['xoops2faVerified']   = false;
+
+        return $stamp;
+    }
+
     public static function getPass($uname = '')
     {
         global $xoopsDB;
@@ -778,7 +844,8 @@ class Tools
             $xoopsDB->queryF($sql) or Utility::web_error($sql, __FILE__, __LINE__);
         }
 
-        if ($pass !== md5($random_pass)) {
+        // 核心登入後會把密碼升級為新式雜湊；仍相符時不可改寫，否則每次登入都會讓其他裝置被登出
+        if ($pass !== md5($random_pass) && !password_verify($random_pass, (string) $pass)) {
             $sql = 'UPDATE `' . $xoopsDB->prefix('users') . '` set `pass`=MD5(' . $xoopsDB->quote($random_pass) . ') WHERE `uname`=' . $xoopsDB->quote($uname);
             $xoopsDB->queryF($sql) or Utility::web_error($sql, __FILE__, __LINE__);
 
