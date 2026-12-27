@@ -496,75 +496,76 @@ class Tools
     //google登入
     public static function google_login($mode = '')
     {
-        global $xoopsTpl, $xoopsUser;
+        global $xoopsUser;
 
-        require_once XOOPS_ROOT_PATH . '/modules/tad_login/class/google/Google_Client.php';
-        require_once XOOPS_ROOT_PATH . '/modules/tad_login/class/google/contrib/Google_Oauth2Service.php';
+        // 區塊、佈景選單與其他模組以此取得登入連結，同一次請求可能呼叫多次，
+        // 因此只產生網址，不可在此處理授權碼（授權碼只能使用一次）
+        if ('return' === $mode) {
+            return self::get_google_client()->createAuthUrl();
+        }
 
         if ($xoopsUser) {
             header('location:' . XOOPS_URL . '/user.php');
             exit;
         }
 
+        header('location:' . self::get_google_client()->createAuthUrl());
+        exit;
+    }
+
+    //google登入後的回呼：以授權碼取得使用者資料並登入，每次請求只能執行一次
+    public static function google_callback($code)
+    {
+        global $xoopsUser;
+
+        if ($xoopsUser) {
+            header('location:' . XOOPS_URL . '/user.php');
+            exit;
+        }
+
+        // 清除舊版留在 session 的存取權杖
+        unset($_SESSION['token']);
+
+        $client = self::get_google_client();
+        $oauth2 = new \Google_Oauth2Service($client);
+        $user   = [];
+        try {
+            $client->authenticate($code);
+            $user = $oauth2->userinfo->get();
+        } catch (\Google_Exception $e) {
+            // 授權碼重複使用、逾時或連線失敗；ServiceException 的訊息可能含 API 金鑰，只記錄代碼
+            $reason = $e instanceof \Google_ServiceException ? 'HTTP ' . $e->getCode() : $e->getMessage();
+            error_log('tad_login Google login failed: ' . str_replace(["\r", "\n"], ' ', $reason));
+        }
+
+        $email      = trim((string) ($user['email'] ?? ''));
+        $goog_uname = explode('@', $email)[0];
+        if ('' === $goog_uname) {
+            $goog_uname = (string) ($user['id'] ?? '');
+        }
+        if ('' === $goog_uname) {
+            redirect_header(XOOPS_URL . '/modules/tad_login/index.php', 5, _MD_TADLOGIN_GOOGLE_LOGIN_FAIL);
+            exit;
+        }
+
+        $myts = \MyTextSanitizer::getInstance();
+        $name = $myts->addSlashes((string) ($user['name'] ?? ''));
+        $url  = formatURL((string) ($user['link'] ?? ''));
+        self::login_xoops($goog_uname . '_goo', $name, $email, '', '', $url);
+    }
+
+    private static function get_google_client()
+    {
+        require_once XOOPS_ROOT_PATH . '/modules/tad_login/class/google/Google_Client.php';
+        require_once XOOPS_ROOT_PATH . '/modules/tad_login/class/google/contrib/Google_Oauth2Service.php';
+
         $client = new \Google_Client();
         $client->setApplicationName('Google UserInfo PHP Starter Application');
-        $oauth2 = new \Google_Oauth2Service($client);
+        $client->setApprovalPrompt('auto');
+        // 建立服務物件時會一併登記登入所需的授權範圍（scope）
+        new \Google_Oauth2Service($client);
 
-        if (isset($_GET['code'])) {
-            // die("system testing...1");
-            $client->authenticate($_GET['code']);
-            $_SESSION['token'] = $client->getAccessToken();
-            $redirect          = XOOPS_URL . '/modules/tad_login/index.php?op=google';
-            header('Location: ' . filter_var($redirect, FILTER_SANITIZE_URL));
-            return;
-        }
-
-        if (isset($_SESSION['token'])) {
-            // die("system testing...2");
-            $client->setAccessToken($_SESSION['token']);
-        }
-
-        if (isset($_REQUEST['logout'])) {
-            // die("system testing...3");
-            unset($_SESSION['token']);
-            $client->revokeToken();
-        }
-
-        if ($client->getAccessToken()) {
-            // die("system testing...4");
-            $user = $oauth2->userinfo->get();
-            // die(var_export($user));
-            // These fields are currently filtered through the PHP sanitize filters.
-            // See http://www.php.net/manual/en/filter.filters.sanitize.php
-            $email = filter_var($user['email'], FILTER_SANITIZE_EMAIL);
-            $img   = filter_var($user['picture'], FILTER_VALIDATE_URL);
-            // Utility::dd($user);
-            if ($user) {
-                $myts = \MyTextSanitizer::getInstance();
-                // $uid = $user['id'];
-                list($goog_uname, $m) = explode('@', $user['email']);
-                $uname                = empty($goog_uname) ? $user['id'] . '_goo' : $goog_uname . '_goo';
-                $name                 = $myts->addSlashes($user['name']);
-                $email                = $user['email'];
-                $bio                  = '';
-                $url                  = formatURL($user['link']);
-                $from                 = '';
-                $sig                  = '';
-                $occ                  = '';
-                // die(var_export($user));
-                self::login_xoops($uname, $name, $email, '', '', $url, $from, $sig, $occ, $bio);
-            }
-
-            // The access token may have been updated lazily.
-            $_SESSION['token'] = $client->getAccessToken();
-        } else {
-            $client->setApprovalPrompt('auto');
-            $authUrl = $client->createAuthUrl();
-            if ('return' === $mode) {
-                return $authUrl;
-            }
-            $xoopsTpl->assign('google', $authUrl);
-        }
+        return $client;
     }
 
     //搜尋有無相同username資料

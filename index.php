@@ -5,8 +5,6 @@ use XoopsModules\Tadtools\Utility;
 use XoopsModules\Tad_login\Tools;
 /*-----------引入檔案區--------------*/
 require __DIR__ . '/header.php';
-$GLOBALS['xoopsOption']['template_main'] = 'tad_login_index.tpl';
-require_once XOOPS_ROOT_PATH . '/header.php';
 
 if (!class_exists('XoopsModules\Tad_login\Tools')) {
     require XOOPS_ROOT_PATH . '/modules/tad_login/preloads/autoloader.php';
@@ -14,6 +12,17 @@ if (!class_exists('XoopsModules\Tad_login\Tools')) {
 if (!class_exists('XoopsModules\Tadtools\Utility')) {
     require XOOPS_ROOT_PATH . '/modules/tadtools/preloads/autoloader.php';
 }
+
+// Google 登入後的回呼（已向 Google 登記的回呼網址不含 op），須在載入佈景與區塊之前處理
+$google_code = Request::getString('code', '', 'GET');
+if ('' !== $google_code && '' === Request::getString('op')) {
+    $_SESSION['auth_method'] = 'google';
+    Tools::google_callback($google_code);
+    exit;
+}
+
+$GLOBALS['xoopsOption']['template_main'] = 'tad_login_index.tpl';
+require_once XOOPS_ROOT_PATH . '/header.php';
 
 /*-----------執行動作判斷區----------*/
 $op      = Request::getString('op');
@@ -172,6 +181,13 @@ switch ($op) {
         break;
 }
 
+// 各縣市登入正常時都會轉址並結束；執行到此代表連線失敗或未取得資料，且沒有對應的樣板可顯示
+if (!in_array($op, ['change_pass_form', 'list_login'], true)) {
+    unset($_SESSION['auth_method']);
+    redirect_header(XOOPS_URL . '/modules/tad_login/index.php', 5, _MD_TADLOGIN_OPENID_VERIFY_FAIL);
+    exit;
+}
+
 $xoopsTpl->assign('toolbar', Utility::toolbar_bootstrap($interface_menu, false, $interface_icon));
 $xoopsTpl->assign('now_op', $op);
 $xoopsTpl->assign('xoops_pagetitle', _MD_TADLOGIN_LOGIN_LIST);
@@ -202,6 +218,7 @@ function tainan_login()
             $openid_url       = $openid->authUrl();
             // die($openid_url);
             header('Location: ' . $openid_url);
+            exit;
         } else {
             // 未通過 OP 簽章驗證前，不可信任任何 OpenID 回傳資料
             Tools::verify_openid($openid, 'https://openid.tn.edu.tw/op/');
@@ -304,6 +321,7 @@ function tp_login()
             $openid->required = ['contact/email', 'namePerson/friendly', 'namePerson'];
             $openid->optional = ['axschema/person/accountType', 'axschema/school/titleStr', 'axschema/school/id'];
             header('Location: ' . $openid->authUrl());
+            exit;
         } else {
             // 未通過 OP 簽章驗證前，不可信任任何 OpenID 回傳資料
             Tools::verify_openid($openid, 'https://openid.tp.edu.tw/openid/op.action');
@@ -358,6 +376,7 @@ function kl_login()
             $openid->required = ['contact/email', 'namePerson/friendly', 'namePerson'];
             $openid->optional = ['axschema/person/guid', 'axschema/school/titleStr', 'axschema/school/id', 'tw/person/guid', 'tw/isas/roles'];
             header('Location: ' . $openid->authUrl());
+            exit;
         } else {
             // 未通過 OP 簽章驗證前，不可信任任何 OpenID 回傳資料
             Tools::verify_openid($openid, 'https://openid.kl.edu.tw');
@@ -418,6 +437,7 @@ function ilc_login()
             $openid->required = ['contact/email', 'namePerson/friendly', 'namePerson'];
             //$openid->optional = array('contact/postalCode/home' , 'contact/country/home'  , 'pref/language','pref/timezone','axschema/person/guid' , 'axschema/school/titleStr'  , 'axschema/school/id','tw/person/guid' , 'tw/isas/roles'  );
             header('Location: ' . $openid->authUrl());
+            exit;
         } else {
             // 未通過 OP 簽章驗證前，不可信任任何 OpenID 回傳資料
             Tools::verify_openid($openid, 'https://openid.ilc.edu.tw');
@@ -479,6 +499,7 @@ function hc_login()
             $openid->required = ['contact/email', 'namePerson/friendly', 'namePerson'];
             $openid->optional = ['contact/postalCode/home', 'contact/country/home', 'pref/language', 'pref/timezone'];
             header('Location: ' . $openid->authUrl());
+            exit;
         } else {
             // 未通過 OP 簽章驗證前，不可信任任何 OpenID 回傳資料
             Tools::verify_openid($openid, 'https://openid.hc.edu.tw');
@@ -544,6 +565,7 @@ function hlc_login($county = '', $openid_identity = '')
                 $openid->required = ['contact/email', 'namePerson/friendly', 'namePerson'];
                 $openid->optional = ['contact/country/home', 'pref/timezone'];
                 header('Location: ' . $openid->authUrl());
+                exit;
             } else {
                 die('查無 $openid->mode');
             }
@@ -692,6 +714,7 @@ function ty_login()
                 $openid->required = ['contact/email', 'namePerson/friendly', 'namePerson'];
                 $openid->optional = ['contact/country/home', 'pref/timezone'];
                 header('Location: ' . $openid->authUrl());
+                exit;
             }
         } else {
             // 未通過 OP 簽章驗證前，不可信任任何 OpenID 回傳資料
@@ -745,6 +768,7 @@ function tc_login($county = '', $openid_identity = '')
             $openid->required = ['contact/email', 'namePerson/friendly', 'namePerson'];
             $openid->optional = ['axschema/person/guid', 'axschema/school/titleStr', 'axschema/school/id', 'tw/person/guid', 'tw/isas/roles'];
             header('Location: ' . $openid->authUrl());
+            exit;
         } else {
             // 未通過 OP 簽章驗證前，不可信任任何 OpenID 回傳資料
             Tools::verify_openid($openid, $openid_identity);
@@ -867,6 +891,7 @@ function kh_login()
         $openid = new LightOpenID(XOOPS_URL);
         if (!$openid->mode) {
             header('Location: https://openid.kh.edu.tw/?openid.return_to=' . XOOPS_URL . '/modules/tad_login/index.php?op=kh&openid.realm=' . XOOPS_URL . '/&openid.identity=https://openid.kh.edu.tw/&openid.mode=checkid_setup&openid.ns=https://specs.openid.net/auth/2.0&openid.ns.ext1=https://openid.net/extensions/sreg/1.1&openid.ns.ext2=https://openid.net/srv/ax/1.0&openid.claimed_id=https://specs.openid.net/auth/2.0/identifier_select&openid.ext1.required=fullname,email&openid.ext2.type.guid=https://axschema.edu.tw/person/guid&openid.ext2.type.sid=https://axschema.edu.tw/school/id&openid.ext2.type.titles=https://axschema.edu.tw/person/titles&openid.ext2.type.classStr=https://axschema.kh.edu.tw/school/classStr&openid.ext2.required=guid,sid,titles,classStr&openid.ext2.mode=fetch_request');
+            exit;
 
             /*
 
@@ -1017,6 +1042,7 @@ function km_login()
             // $openid->required = array('contact/email', 'namePerson');
             // $openid->optional = array('axschema/person/guid', 'axschema/school/titleStr', 'axschema/school/id');
             header('Location: ' . $openid->authUrl());
+            exit;
         } else {
             // 未通過 OP 簽章驗證前，不可信任任何 OpenID 回傳資料
             Tools::verify_openid($openid, 'https://openid.cnc.km.edu.tw');
@@ -1078,6 +1104,7 @@ function mt_login()
             $openid->required = ['contact/email', 'namePerson/friendly', 'namePerson'];
             $openid->optional = ['axschema/person/guid', 'axschema/school/titleStr', 'axschema/school/id', 'tw/person/guid', 'tw/isas/roles'];
             header('Location: ' . $openid->authUrl());
+            exit;
         } else {
             // 未通過 OP 簽章驗證前，不可信任任何 OpenID 回傳資料
             Tools::verify_openid($openid, 'https://openid.matsu.edu.tw');
