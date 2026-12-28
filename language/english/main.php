@@ -31,6 +31,7 @@ define('_MD_TNOPENID_NO_USER', 'No such account');
 define('_MD_TADLOGIN_LOGIN_LIST', 'Quick Login');
 define('_MD_TADLOGIN_OPENID_VERIFY_FAIL', 'OpenID verification failed, please log in again.');
 define('_MD_TADLOGIN_GOOGLE_LOGIN_FAIL', 'Google login failed or expired, please log in again.');
+define('_MD_TADLOGIN_OIDC_LOGIN_FAIL', 'Education account login was not completed (cancelled, expired, or the login server is unreachable), please log in again.');
 define('_MD_TADLOGIN_LINE_STATE_FAIL', 'LINE login verification failed or expired, please log in again.');
 define('_MD_TADLOGIN_LINE_LOGIN_FAIL', 'LINE login failed, please log in again.');
 define('_MD_TADLOGIN_LINE_NO_EMAIL', 'Unable to get the email of your LINE account. Please allow email access and log in again.');

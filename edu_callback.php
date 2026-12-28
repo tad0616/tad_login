@@ -11,7 +11,11 @@ $claims = json_decode(json_encode($claims), true);
 //userinfo
 $userinfo = [];
 if (!isset($oidc_arr['ignore_userinfo']) || $oidc_arr['ignore_userinfo'] !== true) {
-    $userinfo = $oidc->requestUserInfo();
+    try {
+        $userinfo = $oidc->requestUserInfo();
+    } catch (\Throwable $e) {
+        Tools::oidc_fail($auth_method, $e->getMessage());
+    }
     $userinfo = json_decode(json_encode($userinfo), true);
 }
 
@@ -34,6 +38,16 @@ $from = '';
 $sig = '';
 $occ = '';
 $bio = "";
+
+// 登入主機沒有回傳可識別的帳號時不可繼續，否則不同使用者會共用只有後綴的同一個帳號
+if ($auth_method === "kh_oidc") {
+    $account = trim(!empty($claims['email']) ? explode('@', (string) $claims['email'])[0] : (string) ($claims['name'] ?? ''));
+} else {
+    $account = trim((string) (!empty($userinfo['email']) ? ($userinfo['sub'] ?? '') : ($claims['preferred_username'] ?? '')));
+}
+if ('' === $account) {
+    Tools::oidc_fail($auth_method, 'no account identifier returned');
+}
 
 if ($auth_method === "kh_oidc") {
     //高雄市例外處理

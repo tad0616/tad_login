@@ -561,6 +561,25 @@ class Tools
         self::login_xoops($goog_uname . '_goo', $name, $email, '', '', $url);
     }
 
+    /**
+     * 縣市 OIDC 登入未完成（取消、逾時、登入主機連不上或回應異常）時，回登入頁顯示提示並結束程式
+     *
+     * @param string $auth_method 登入來源
+     * @param string $reason      原因，只寫入伺服器記錄，不顯示給使用者
+     */
+    public static function oidc_fail($auth_method, $reason)
+    {
+        $reason = (string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', (string) $reason);
+        error_log("tad_login OIDC login failed ({$auth_method}): " . substr($reason, 0, 300));
+
+        // 登入頁會依 session 的登入來源自動轉到登入主機，不清除會一直重複轉頁
+        unset($_SESSION['auth_method']);
+
+        xoops_loadLanguage('main', 'tad_login');
+        redirect_header(XOOPS_URL . '/modules/tad_login/index.php', 5, _MD_TADLOGIN_OIDC_LOGIN_FAIL);
+        exit;
+    }
+
     private static function get_google_client()
     {
         require_once XOOPS_ROOT_PATH . '/modules/tad_login/class/google/Google_Client.php';
