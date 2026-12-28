@@ -1,3 +1,16 @@
+Tad Login 6.5 (Released 2026-12-28)
+================================================
+1. Users can no longer edit the school code and identity supplied by third-party login when registering or editing their profile, preventing impersonation of other schools
+2. Fixed Google login failing with an error page when a login block or login menu is on the same page
+3. Fixed Tainan and other county OpenID logins showing an error page instead of proceeding to login
+4. Fixed users being logged out right after third-party login or changing the binding password on XOOPS 2.7
+5. On XOOPS 2.7, accounts with two-factor authentication enabled now enter their verification code to complete third-party login
+6. Fixed pages with the login block failing to display when Taipei SSO is enabled
+7. Fixed Hualien and other county OIDC logins showing an error page instead of proceeding to login on some sites
+8. When a county OIDC login is cancelled or the login server is unreachable, users now return to the login page with a message instead of an error page
+9. Login now stops when a county OIDC server returns no account data, preventing different users from sharing one account
+10. Fixed class autoloading compatibility of the module and tadtools on XOOPS 2.7.7
+
 Tad Login 6.4 (Released 2026-12-08)
 ================================================
 1. Strengthened county OpenID login verification to authenticate strictly against official OPs
