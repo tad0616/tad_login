@@ -10,7 +10,7 @@ global $xoopsConfig;
 
 //---模組基本資訊---//
 $modversion['name']        = _MI_TADLOGIN_NAME;
-$modversion['version']     = (isset($_SESSION['xoops_version']) && $_SESSION['xoops_version'] >= 20511) ? '6.5.0-Stable' : '6.5';
+$modversion['version']     = (isset($_SESSION['xoops_version']) && $_SESSION['xoops_version'] >= 20511) ? '6.6.0-Stable' : '6.6';
 $modversion['description'] = _MI_TADLOGIN_DESC;
 $modversion['author']      = _MI_TADLOGIN_AUTHOR;
 $modversion['credits']     = _MI_TADLOGIN_CREDITS;
@@ -21,8 +21,8 @@ $modversion['image']       = "images/logo_{$xoopsConfig['language']}.png";
 $modversion['dirname']     = basename(__DIR__);
 
 //---模組狀態資訊---//
-// release: 2026-12-28 v6.5.0
-$modversion['release_date']        = '2026-12-28';
+// release: 2027-01-01 v6.6.0
+$modversion['release_date']        = '2027-01-01';
 $modversion['module_website_url']  = 'https://tad0616.net/';
 $modversion['module_github_repository'] = 'tad0616/' . basename(__DIR__);
 $modversion['module_website_name'] = _MI_TAD_WEB;
@@ -48,7 +48,7 @@ $modversion['onUninstall'] = 'include/onUninstall.php';
 //---啟動後台管理界面選單---//
 $modversion['system_menu']      = 1; //---資料表架構---//
 $modversion['sqlfile']['mysql'] = 'sql/mysql.sql';
-$modversion['tables']           = ['tad_login_random_pass', 'tad_login_config'];
+$modversion['tables']           = ['tad_login_random_pass', 'tad_login_config', 'tad_login_oauth'];
 
 //---管理介面設定---//
 $modversion['hasAdmin']   = 1;

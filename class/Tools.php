@@ -545,12 +545,18 @@ class Tools
             error_log('tad_login Google login failed: ' . str_replace(["\r", "\n"], ' ', $reason));
         }
 
-        $email      = trim((string) ($user['email'] ?? ''));
-        $goog_uname = explode('@', $email)[0];
-        if ('' === $goog_uname) {
-            $goog_uname = (string) ($user['id'] ?? '');
+        // 以 Google 的使用者編號（sub）辨識使用者，不可只用 email 前半段，
+        // 前半段相同但網域不同的帳號是不同的人
+        $email    = trim((string) ($user['email'] ?? ''));
+        $sub      = trim((string) ($user['id'] ?? ''));
+        $verified = $user['verified_email'] ?? false;
+        if ('' === $sub || '' === $email || false === strpos($email, '@') || (true !== $verified && 'true' !== $verified)) {
+            redirect_header(XOOPS_URL . '/modules/tad_login/index.php', 5, _MD_TADLOGIN_GOOGLE_LOGIN_FAIL);
+            exit;
         }
-        if ('' === $goog_uname) {
+
+        $uname = self::oauth_account_uname('google', $sub, $email);
+        if ('' === $uname) {
             redirect_header(XOOPS_URL . '/modules/tad_login/index.php', 5, _MD_TADLOGIN_GOOGLE_LOGIN_FAIL);
             exit;
         }
@@ -558,7 +564,205 @@ class Tools
         $myts = \MyTextSanitizer::getInstance();
         $name = $myts->addSlashes((string) ($user['name'] ?? ''));
         $url  = formatURL((string) ($user['link'] ?? ''));
-        self::login_xoops($goog_uname . '_goo', $name, $email, '', '', $url);
+        self::login_xoops($uname, $name, $email, '', '', $url);
+    }
+
+    // 待綁定的第三方帳號（provider／sub），新帳號建立後由 login_xoops() 寫入對應表
+    private static $pending_oauth = null;
+
+    /**
+     * 依第三方帳號的唯一編號（sub）決定要登入的網站帳號名稱（Google／LINE 共用）。
+     *
+     * 已有對應記錄時登入該帳號；舊帳號（email 前半段加 _goo／_line）完整 email
+     * 相同且尚未綁定時，綁定後沿用舊帳號；其餘視為新使用者，另取不重複的
+     * 帳號名稱，並在建立帳號後寫入對應記錄。
+     *
+     * @param string $provider google 或 line
+     * @param string $sub      第三方提供的唯一編號
+     * @param string $email    第三方回傳的完整 email
+     *
+     * @return string 帳號名稱，參數不合法時回傳空字串
+     */
+    public static function oauth_account_uname($provider, $sub, $email)
+    {
+        global $xoopsDB;
+
+        $suffixes = ['google' => '_goo', 'line' => '_line'];
+        $provider = (string) $provider;
+        $sub      = trim((string) $sub);
+        $email    = trim((string) $email);
+        if (!isset($suffixes[$provider]) || '' === $sub || '' === $email || false === strpos($email, '@')) {
+            return '';
+        }
+        $prefix = explode('@', $email)[0];
+        if ('' === $prefix) {
+            return '';
+        }
+        $suffix = $suffixes[$provider];
+
+        self::ensure_oauth_table();
+        $oauth_table = $xoopsDB->prefix('tad_login_oauth');
+        $users_table = $xoopsDB->prefix('users');
+
+        // 已綁定：不論 email 是否改過，都是同一個人
+        $sql    = 'SELECT u.`uname` FROM `' . $oauth_table . '` AS o JOIN `' . $users_table . '` AS u ON u.`uid` = o.`uid` WHERE o.`provider` = ' . $xoopsDB->quote($provider) . ' AND o.`sub` = ' . $xoopsDB->quote($sub);
+        $result = $xoopsDB->query($sql) or Utility::web_error($sql, __FILE__, __LINE__);
+        $mapped = $xoopsDB->fetchRow($result);
+        $mapped_uname = $mapped ? (string) $mapped[0] : '';
+
+        // 舊帳號銜接：完整 email 相同才綁定，只做一次
+        $legacy_uname  = $prefix . $suffix;
+        $legacy_email  = null;
+        $legacy_uid    = 0;
+        $legacy_bound  = false;
+        if ('' === $mapped_uname) {
+            $sql    = 'SELECT `uid`, `email` FROM `' . $users_table . '` WHERE `uname` = ' . $xoopsDB->quote($legacy_uname);
+            $result = $xoopsDB->query($sql) or Utility::web_error($sql, __FILE__, __LINE__);
+            if ($row = $xoopsDB->fetchRow($result)) {
+                $legacy_uid   = (int) $row[0];
+                $legacy_email = (string) $row[1];
+                $sql          = 'SELECT `sub` FROM `' . $oauth_table . '` WHERE `provider` = ' . $xoopsDB->quote($provider) . ' AND `uid` = ' . $legacy_uid;
+                $result       = $xoopsDB->query($sql) or Utility::web_error($sql, __FILE__, __LINE__);
+                $legacy_bound = (bool) $xoopsDB->fetchRow($result);
+            }
+        }
+
+        $decision = self::oauth_decision($mapped_uname, $legacy_email, $legacy_bound, $email);
+        if ('mapped' === $decision) {
+            return $mapped_uname;
+        }
+        if ('legacy' === $decision) {
+            self::save_oauth_binding($provider, $sub, $legacy_uid);
+
+            return $legacy_uname;
+        }
+
+        // 新使用者：名稱已被別人使用時，另取一個不重複的名稱，不可登入既有帳號
+        $max_length = self::uname_max_length();
+        for ($attempt = 0; $attempt < 100; $attempt++) {
+            $candidate = self::oauth_new_uname($prefix, $sub, $suffix, $attempt, $max_length);
+            $sql       = 'SELECT `uid` FROM `' . $users_table . '` WHERE `uname` = ' . $xoopsDB->quote($candidate);
+            $result    = $xoopsDB->query($sql) or Utility::web_error($sql, __FILE__, __LINE__);
+            if (!$xoopsDB->fetchRow($result)) {
+                self::$pending_oauth = ['provider' => $provider, 'sub' => $sub];
+
+                return $candidate;
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * 帳號解析決策（純函式，供測試）：mapped 沿用已綁定帳號、
+     * legacy 綁定舊帳號、new 建立新帳號。
+     *
+     * @param string      $mapped_uname 已綁定帳號名稱，無綁定時為空字串
+     * @param string|null $legacy_email 舊帳號的 email，舊帳號不存在時為 null
+     * @param bool        $legacy_bound 舊帳號是否已綁定其他第三方編號
+     * @param string      $email        本次登入的完整 email
+     */
+    public static function oauth_decision($mapped_uname, $legacy_email, $legacy_bound, $email)
+    {
+        if ('' !== (string) $mapped_uname) {
+            return 'mapped';
+        }
+        if (null !== $legacy_email && !$legacy_bound && 0 === strcasecmp(trim((string) $legacy_email), trim((string) $email))) {
+            return 'legacy';
+        }
+
+        return 'new';
+    }
+
+    /**
+     * 新使用者的帳號名稱（純函式，供測試）：email 前半段加 sub 雜湊前 10 碼，
+     * 名稱衝突時以 attempt 換一個雜湊；總長度不超過帳號欄位上限。
+     */
+    public static function oauth_new_uname($prefix, $sub, $suffix, $attempt = 0, $max_length = 60)
+    {
+        $hash   = substr(sha1((string) $sub . (0 === (int) $attempt ? '' : ':' . (int) $attempt)), 0, 10);
+        $tail   = '_' . $hash . $suffix;
+        $prefix = (string) $prefix;
+        if ((int) $max_length > 0 && mb_strlen($prefix . $tail) > (int) $max_length) {
+            $prefix = mb_substr($prefix, 0, max(1, (int) $max_length - mb_strlen($tail)));
+        }
+
+        return $prefix . $tail;
+    }
+
+    /**
+     * 自動加入群組的 email 規則比對（純函式，供測試）。
+     *
+     * 規則可用任何符號隔開多筆；* 只代表 @ 前的本地部分，整體全字串比對，
+     * 例如 *@tn.edu.tw 只符合 @tn.edu.tw 結尾的信箱；無 * 時完整 email
+     * 相同才符合。比對不分大小寫。
+     */
+    public static function email_rule_matches($item, $email)
+    {
+        $email = trim((string) $email);
+        if ('' === $email || false === strpos($email, '@') || '' === explode('@', $email)[0]) {
+            return false;
+        }
+        $rules = preg_split('/[^A-Za-z0-9._%+*@-]+/', (string) $item, -1, PREG_SPLIT_NO_EMPTY);
+        foreach ((array) $rules as $rule) {
+            if (1 !== substr_count($rule, '@')) {
+                continue;
+            }
+            $pattern = '/^' . str_replace('\\*', '[^@]*', preg_quote($rule, '/')) . '$/iD';
+            if (preg_match($pattern, $email)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // 帳號欄位長度上限，查不到時以 60 計
+    private static function uname_max_length()
+    {
+        global $xoopsDB;
+
+        $sql    = "SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.columns WHERE `table_schema` = DATABASE() AND `table_name` = '" . $xoopsDB->prefix('users') . "' AND COLUMN_NAME = 'uname'";
+        $result = $xoopsDB->query($sql);
+        if ($result && ($row = $xoopsDB->fetchRow($result)) && (int) $row[0] > 0) {
+            return (int) $row[0];
+        }
+
+        return 60;
+    }
+
+    // 對應表不存在時建立（檔案已同步但模組尚未更新時，登入不致中斷）
+    private static function ensure_oauth_table()
+    {
+        global $xoopsDB;
+        static $ensured = false;
+
+        if ($ensured) {
+            return;
+        }
+        $ensured = true;
+        // 表已存在就不必建表（DB 帳號未必有 CREATE 權限）
+        if ($xoopsDB->query('SELECT count(*) FROM `' . $xoopsDB->prefix('tad_login_oauth') . '`')) {
+            return;
+        }
+        $sql = 'CREATE TABLE IF NOT EXISTS `' . $xoopsDB->prefix('tad_login_oauth') . '` (
+            `provider` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+            `sub` varchar(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+            `uid` int(10) unsigned NOT NULL,
+            PRIMARY KEY (`provider`, `sub`),
+            UNIQUE KEY `provider_uid` (`provider`, `uid`)
+        ) ENGINE=MyISAM';
+        $xoopsDB->queryF($sql) or Utility::web_error($sql, __FILE__, __LINE__);
+    }
+
+    // 寫入第三方編號與網站 uid 的對應
+    private static function save_oauth_binding($provider, $sub, $uid)
+    {
+        global $xoopsDB;
+
+        self::ensure_oauth_table();
+        $sql = 'INSERT INTO `' . $xoopsDB->prefix('tad_login_oauth') . '` (`provider`, `sub`, `uid`) VALUES (' . $xoopsDB->quote((string) $provider) . ', ' . $xoopsDB->quote((string) $sub) . ', ' . (int) $uid . ') ON DUPLICATE KEY UPDATE `uid` = VALUES(`uid`)';
+        $xoopsDB->queryF($sql) or Utility::web_error($sql, __FILE__, __LINE__);
     }
 
     /**
@@ -606,6 +810,8 @@ class Tools
         $memberHandler = xoops_getHandler('member');
 
         if ($memberHandler->getUserCount(new \Criteria('uname', $uname)) > 0) {
+            // 待綁定資訊只用於新建帳號，既有帳號登入時清除，避免誤綁
+            self::$pending_oauth = null;
             //若已有此帳號！
             $uname = trim($uname);
             $pass  = self::getPass($uname);
@@ -749,6 +955,14 @@ class Tools
             $uid = $newuser->getVar('uid');
 
             if ($uid) {
+                // 新帳號建立完成，寫入第三方編號對應；寫入後即清除，
+                // 下方遞迴登入時不可重複寫入
+                if (null !== self::$pending_oauth) {
+                    $pending             = self::$pending_oauth;
+                    self::$pending_oauth = null;
+                    self::save_oauth_binding($pending['provider'], $pending['sub'], (int) $uid);
+                }
+
                 $sql = 'INSERT INTO `' . $xoopsDB->prefix('groups_users_link') . '`  (groupid, uid) VALUES  (2, ' . $uid . ')';
                 $xoopsDB->queryF($sql) or Utility::web_error($sql, __FILE__, __LINE__);
 
@@ -1072,13 +1286,9 @@ class Tools
                     $matched = true;
                 } elseif (empty($item) and $JobName == $kind) {
                     $matched = true;
-                } elseif (!empty($email) and false !== mb_strpos($item, '*')) {
-                    $trimmed_item = trim($item);
-                    $new_item     = str_replace('*', '', $trimmed_item);
-                    if ('' !== $new_item && false !== mb_strpos($email, $new_item)) {
-                        $matched = true;
-                    }
-                } elseif (!empty($email) and false !== mb_strpos($item, $email)) {
+                } elseif (!empty($email) and self::email_rule_matches($item, $email)) {
+                    // email 規則精確比對：*@網域 只符合該網域結尾，
+                    // 無萬用字元時完整 email 相同才符合
                     $matched = true;
                 }
 

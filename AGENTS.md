@@ -10,7 +10,7 @@
   - `class/openid*.php`：各縣市 LightOpenID 實作；`class/google/`、`class/line/`、`class/OAuth2/`、`class/edu/`：內含第三方函式庫
   - `class/Update.php` + `include/onUpdate.php`：升級程式
   - `admin/main.php`：登入規則（`tad_login_config`）管理；`blocks/tad_login.php`：登入區塊
-  - 資料表：`tad_login_random_pass`、`tad_login_config`（`sql/mysql.sql`）
+  - 資料表：`tad_login_random_pass`、`tad_login_config`、`tad_login_oauth`（Google／LINE 唯一編號與 uid 對應）（`sql/mysql.sql`）
 
 ## 上層 XOOPS 開發指引
 

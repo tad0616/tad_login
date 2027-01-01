@@ -89,10 +89,15 @@ if ('' === $email || false === strpos($email, '@')) {
     exit;
 }
 
-list($id, $domain) = explode('@', $email, 2);
+// 以 LINE 的使用者編號（sub）辨識使用者，不可只用 email 前半段，
+// 前半段相同但網域不同的帳號是不同的人
+$uname = Tools::oauth_account_uname('line', (string) $user_profile['sub'], $email);
+if ('' === $uname) {
+    redirect_header($login_page, 5, _MD_TADLOGIN_LINE_LOGIN_FAIL);
+    exit;
+}
 
 $myts = \MyTextSanitizer::getInstance();
-$uname = $id . '_line';
 $name = $myts->addSlashes(isset($user_profile['name']) && is_string($user_profile['name']) ? $user_profile['name'] : '');
 $bio = $url = $from = $sig = $occ = $msnm = $user_avatar = $aim = $yim = '';
 Tools::login_xoops($uname, $name, $email, '', '', $url, $from, $sig, $occ, $bio, $aim, $yim, $msnm, $user_avatar);

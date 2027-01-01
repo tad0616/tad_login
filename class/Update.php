@@ -208,4 +208,33 @@ class Update
         return true;
     }
 
+    //檢查有無第三方帳號對應表
+    public static function chk_chk6()
+    {
+        global $xoopsDB;
+        $sql    = 'SELECT count(*) FROM ' . $xoopsDB->prefix('tad_login_oauth');
+        $result = $xoopsDB->query($sql);
+        if (empty($result)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    //新增第三方帳號對應表（Google／LINE 以唯一編號綁定 uid）
+    public static function go_update6()
+    {
+        global $xoopsDB;
+        $sql = 'CREATE TABLE IF NOT EXISTS `' . $xoopsDB->prefix('tad_login_oauth') . '` (
+            `provider` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+            `sub` varchar(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+            `uid` int(10) unsigned NOT NULL,
+            PRIMARY KEY (`provider`, `sub`),
+            UNIQUE KEY `provider_uid` (`provider`, `uid`)
+        ) ENGINE=MyISAM';
+        $xoopsDB->queryF($sql) or redirect_header(XOOPS_URL, 3, $xoopsDB->error());
+
+        return true;
+    }
+
 }

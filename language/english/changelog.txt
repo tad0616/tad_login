@@ -1,3 +1,8 @@
+Tad Login 6.6 (Released 2027-01-01)
+================================================
+1. Google and LINE logins now identify users by their unique account ID, preventing different accounts from sharing one site account
+2. Email rules for automatic group assignment now use exact matching, preventing external addresses from matching by mistake
+
 Tad Login 6.5 (Released 2026-12-28)
 ================================================
 1. Users can no longer edit the school code and identity supplied by third-party login when registering or editing their profile, preventing impersonation of other schools
